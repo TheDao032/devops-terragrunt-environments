@@ -40,14 +40,12 @@ locals {
   zone_id    = "71113800c684f8e9bd342c4545f9aecd"
 
   content_dir = "${get_terragrunt_dir()}/content"
-  pages = {
-    for f in fileset(local.content_dir, "*.html") :
-    "/${trimsuffix(f, ".html")}" => file("${local.content_dir}/${f}")
-  }
+  # Only the page NAMES are needed here (for the routes); the module reads the HTML from content_dir.
+  page_paths = [for f in fileset(local.content_dir, "*.html") : "/${trimsuffix(f, ".html")}"]
 
   hosts = ["fitmate.me", "www.fitmate.me"]
   route_patterns = flatten([
-    for h in local.hosts : [for p in keys(local.pages) : "${h}${p}*"]
+    for h in local.hosts : [for p in local.page_paths : "${h}${p}*"]
   ])
 }
 
@@ -87,9 +85,11 @@ generate "provider_cloudflare" {
 }
 
 inputs = {
-  account_id     = local.account_id
-  zone_id        = local.zone_id
-  script_name    = "fitmate-prod-legal-pages"
-  pages          = local.pages
+  account_id  = local.account_id
+  zone_id     = local.zone_id
+  script_name = "fitmate-prod-legal-pages"
+  # The module reads the files itself: passing ~1 MB of HTML as an input goes through TF_VAR_*
+  # env vars and fails with "argument list too long" (measured with privacy + terms).
+  pages_dir      = local.content_dir
   route_patterns = local.route_patterns
 }
